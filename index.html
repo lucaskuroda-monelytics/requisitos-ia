@@ -34,7 +34,8 @@
 
 <!-- ===================== APP ===================== -->
 <div id="app-shell" class="hidden">
-  <aside class="sidebar">
+  <div id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar">
     <div class="sidebar-header">
       <div class="brand">
         <div class="brand-mark">M</div>
@@ -67,9 +68,12 @@
 
   <main class="main">
     <div class="topbar">
-      <div>
-        <h2 id="topbar-title">Dados do Cliente</h2>
-        <div class="hint" id="topbar-hint"></div>
+      <div class="topbar-left">
+        <button class="btn btn-ghost btn-sm mobile-nav-toggle" id="btn-mobile-nav" aria-label="Abrir seções">☰</button>
+        <div>
+          <h2 id="topbar-title">Dados do Cliente</h2>
+          <div class="hint" id="topbar-hint"></div>
+        </div>
       </div>
       <div class="topbar-actions">
         <button class="btn btn-ghost" id="btn-save-now">Salvar</button>

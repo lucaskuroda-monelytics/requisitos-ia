@@ -342,6 +342,7 @@ textarea, input, select { font-family: inherit; font-size: inherit; }
   margin-top: 2px;
 }
 .topbar-actions { display: flex; gap: 8px; align-items: center; }
+.topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
 .content-scroll {
   overflow-y: auto;
@@ -619,8 +620,36 @@ textarea, input, select { font-family: inherit; font-size: inherit; }
 .status-badge.rascunho { background: var(--warning); color: #fff; opacity: .85; }
 .status-badge.concluido { background: var(--success-soft); color: var(--success); }
 
+.mobile-nav-toggle { display: none; }
+#sidebar-backdrop {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(10,10,18,.45);
+  z-index: 45;
+}
+#sidebar-backdrop.open { display: block; }
+
 @media (max-width: 900px) {
   #app-shell { grid-template-columns: 1fr; }
-  .sidebar { display: none; }
   .form-grid { grid-template-columns: 1fr; }
+
+  .mobile-nav-toggle {
+    display: inline-flex;
+    font-size: 16px;
+    padding: 6px 10px;
+  }
+  .topbar { gap: 10px; }
+  .topbar-actions { flex-wrap: wrap; gap: 6px; }
+
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0;
+    height: 100vh;
+    width: min(300px, 85vw);
+    z-index: 50;
+    transform: translateX(-100%);
+    transition: transform .25s ease;
+    box-shadow: var(--shadow-lg);
+  }
+  .sidebar.mobile-open { transform: translateX(0); }
 }

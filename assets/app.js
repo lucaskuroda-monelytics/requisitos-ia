@@ -142,7 +142,7 @@ function buildNav() {
     label.textContent = s.title;
     label.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
     btn.append(index, dot, label);
-    btn.addEventListener('click', () => switchSection(s.id));
+    btn.addEventListener('click', () => { switchSection(s.id); closeMobileNav(); });
     nav.appendChild(btn);
     navItemEls[s.id] = btn;
   });
@@ -168,6 +168,16 @@ function updateSidebarMeta() {
   const c = state.respostas.cliente || {};
   document.getElementById('meta-client-name').textContent = c.cliente_nome || 'Novo atendimento';
   document.getElementById('meta-client-sub').textContent = c.cliente_empresa || c.cliente_segmento || 'Preencha os dados do cliente';
+}
+
+/* ---------------- mobile nav drawer ---------------- */
+function openMobileNav() {
+  document.getElementById('sidebar').classList.add('mobile-open');
+  document.getElementById('sidebar-backdrop').classList.add('open');
+}
+function closeMobileNav() {
+  document.getElementById('sidebar').classList.remove('mobile-open');
+  document.getElementById('sidebar-backdrop').classList.remove('open');
 }
 
 /* ---------------- section rendering ---------------- */
@@ -662,9 +672,12 @@ document.getElementById('btn-new').addEventListener('click', () => {
   updateSidebarMeta();
   updateProgressUI();
   setAutosaveStatus('idle');
+  closeMobileNav();
 });
 
-document.getElementById('btn-drafts').addEventListener('click', openDrafts);
+document.getElementById('btn-drafts').addEventListener('click', () => { openDrafts(); closeMobileNav(); });
+document.getElementById('btn-mobile-nav').addEventListener('click', openMobileNav);
+document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileNav);
 document.getElementById('btn-close-drafts').addEventListener('click', closeDrafts);
 
 document.getElementById('btn-save-now').addEventListener('click', () => {
