@@ -1,0 +1,9 @@
+{
+  "keywords": ["Head of Data", "Head of Analytics", "Head of AI", "Chief Analytics Officer", "Diretor de Dados"],
+  "location": "Brazil",
+  "remote_ok": true,
+  "seniority": ["Director", "Executive"],
+  "min_match_score": 70,
+  "max_results_per_run": 20,
+  "excluded_companies": []
+}
