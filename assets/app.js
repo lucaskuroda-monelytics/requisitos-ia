@@ -553,6 +553,26 @@ function openImportModal() {
 }
 function closeImportModal() {
   document.getElementById('import-modal').classList.add('hidden');
+  document.getElementById('import-file').value = '';
+  document.getElementById('import-file-name').textContent = '';
+}
+
+function handleImportFile(e) {
+  const file = e.target.files[0];
+  const nameEl = document.getElementById('import-file-name');
+  const errEl = document.getElementById('import-error');
+  errEl.textContent = '';
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    document.getElementById('import-textarea').value = reader.result;
+    nameEl.textContent = file.name;
+  };
+  reader.onerror = () => {
+    errEl.textContent = 'Não deu pra ler esse arquivo. Tente colar o texto direto.';
+  };
+  reader.readAsText(file);
 }
 
 // Só preenche campos que ainda estão vazios — nunca sobrescreve o que já foi digitado.
@@ -770,6 +790,7 @@ document.getElementById('btn-import').addEventListener('click', openImportModal)
 document.getElementById('btn-close-import').addEventListener('click', closeImportModal);
 document.getElementById('btn-cancel-import').addEventListener('click', closeImportModal);
 document.getElementById('btn-run-import').addEventListener('click', runImport);
+document.getElementById('import-file').addEventListener('change', handleImportFile);
 document.getElementById('btn-mobile-nav').addEventListener('click', openMobileNav);
 document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileNav);
 document.getElementById('btn-close-drafts').addEventListener('click', closeDrafts);

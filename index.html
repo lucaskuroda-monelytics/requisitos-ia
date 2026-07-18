@@ -121,8 +121,13 @@
       <button class="btn btn-ghost btn-sm" id="btn-close-import">Fechar</button>
     </div>
     <div class="modal-card-body" id="import-body">
-      <p class="import-hint">Cole abaixo o texto exportado do Gemini (Resumo + Próximas Etapas + Detalhes, e a transcrição bruta se tiver). A IA vai tentar pré-preencher as seções — revise tudo antes da reunião de briefing.</p>
-      <textarea id="import-textarea" placeholder="Cole aqui o conteúdo da reunião..."></textarea>
+      <p class="import-hint">Cole abaixo o texto exportado do Gemini (Resumo + Próximas Etapas + Detalhes, e a transcrição bruta se tiver), ou envie um arquivo <code>.md</code>/<code>.txt</code>. A IA vai tentar pré-preencher as seções — revise tudo antes da reunião de briefing.</p>
+      <div class="import-file-row">
+        <label class="btn btn-ghost btn-sm" for="import-file">Escolher arquivo .md/.txt</label>
+        <input type="file" id="import-file" accept=".md,.markdown,.txt,text/markdown,text/plain" class="hidden" />
+        <span class="import-file-name" id="import-file-name"></span>
+      </div>
+      <textarea id="import-textarea" placeholder="Cole aqui o conteúdo da reunião, ou escolha um arquivo acima..."></textarea>
       <div class="import-error" id="import-error"></div>
     </div>
     <div class="modal-card-footer">
