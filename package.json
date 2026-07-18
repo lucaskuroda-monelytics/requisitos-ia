@@ -1,0 +1,12 @@
+{
+  "name": "doc-req-agentes-ia",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Doc de requisitos de agentes de IA (questionário + gerador de doc) — Monelytics",
+  "scripts": {
+    "start": "serve . -l ${PORT:-8000}"
+  },
+  "dependencies": {
+    "serve": "^14.2.3"
+  }
+}
