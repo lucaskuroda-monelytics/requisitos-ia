@@ -753,7 +753,7 @@ async function runImport() {
     if (err?.context?.json) {
       try {
         const body = await err.context.json();
-        detail = body?.error || body?.detail || '';
+        detail = body?.detail || body?.error || '';
       } catch (_) { /* corpo do erro não era JSON, segue com mensagem genérica */ }
     }
     errEl.textContent = detail
