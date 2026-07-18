@@ -61,7 +61,7 @@ assets/vendor/supabase.js  cliente Supabase (bundle UMD vendorizado — sem depe
 ## Supabase
 
 - Projeto: **Monelytics Playground** (`vndnnjcsymdpllamuacq`)
-- Tabela: `public.doc_requisitos_agentes_clientes`
+- Tabela: `public.requisitos_ia`
   - `respostas jsonb` — todas as respostas, organizadas por seção (mesmo formato do formulário).
     Flexível de propósito: dá pra evoluir o questionário sem migration.
   - `documento_markdown text` — último documento gerado.
