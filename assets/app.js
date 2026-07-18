@@ -20,6 +20,7 @@ function freshState() {
       cliente: { data_reuniao: new Date().toISOString().slice(0, 10) },
     },
     documento_markdown: null,
+    aiMeta: {},
   };
 }
 
@@ -54,7 +55,22 @@ function toast(msg, type = '') {
 }
 
 /* ---------------- autosave ---------------- */
+let currentAutosaveKind = 'idle';
+let lastSavedAt = null;
+
+function formatRelative(date) {
+  const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diffSec < 10) return 'agora mesmo';
+  if (diffSec < 60) return `há ${diffSec}s`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `há ${diffMin} min`;
+  const diffHour = Math.floor(diffMin / 60);
+  return `há ${diffHour}h`;
+}
+
 function setAutosaveStatus(kind, textOverride) {
+  currentAutosaveKind = kind;
+  if (kind === 'saved') lastSavedAt = new Date();
   const el = document.getElementById('autosave-status');
   const textEl = document.getElementById('autosave-text');
   el.className = 'autosave-status ' + (kind === 'saved' ? 'saved' : kind === 'saving' ? 'saving' : kind === 'error' ? 'error' : '');
@@ -62,11 +78,25 @@ function setAutosaveStatus(kind, textOverride) {
     idle: 'Aguardando alterações',
     pending: 'Alterações pendentes…',
     saving: 'Salvando…',
-    saved: 'Salvo às ' + new Date().toLocaleTimeString('pt-BR'),
+    saved: lastSavedAt ? 'Salvo ' + formatRelative(lastSavedAt) : 'Salvo',
     error: 'Erro ao salvar (backup local ok)',
   };
   textEl.textContent = textOverride || map[kind] || '';
 }
+
+// mantém "Salvo há X min" atualizado sem precisar de nova ação do usuário
+setInterval(() => {
+  if (currentAutosaveKind === 'saved' && lastSavedAt) {
+    document.getElementById('autosave-text').textContent = 'Salvo ' + formatRelative(lastSavedAt);
+  }
+}, 20000);
+
+window.addEventListener('beforeunload', (e) => {
+  if (currentAutosaveKind === 'pending' || currentAutosaveKind === 'saving') {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
 
 function scheduleAutosave() {
   persistLocal();
@@ -200,10 +230,21 @@ function renderSectionContent() {
   else renderFormGrid(section, panel);
 }
 
+function clearAiFlag(sectionId, fieldKey, wrap, label) {
+  const sectionMeta = state.aiMeta && state.aiMeta[sectionId];
+  if (sectionMeta && sectionMeta[fieldKey]) {
+    delete sectionMeta[fieldKey];
+    wrap.classList.remove('ai-filled');
+    label.querySelector('.ai-badge')?.remove();
+  }
+}
+
 function renderFormGrid(section, panel) {
   const grid = document.createElement('div');
   grid.className = 'form-grid';
   const sectionState = (state.respostas[section.id] = state.respostas[section.id] || {});
+  const sectionAiMeta = (state.aiMeta = state.aiMeta || {});
+  const aiMeta = sectionAiMeta[section.id] || {};
 
   section.fields.forEach((f) => {
     const wrap = document.createElement('div');
@@ -212,12 +253,21 @@ function renderFormGrid(section, panel) {
     label.textContent = f.label + (f.required ? ' *' : '');
     wrap.appendChild(label);
 
+    if (aiMeta[f.key]) {
+      wrap.classList.add('ai-filled');
+      const badge = document.createElement('span');
+      badge.className = 'ai-badge';
+      badge.textContent = 'IA';
+      label.appendChild(badge);
+    }
+
     if (['text', 'email', 'tel', 'date'].includes(f.type)) {
       const inp = document.createElement('input');
       inp.type = f.type;
       inp.value = sectionState[f.key] || '';
       if (f.placeholder) inp.placeholder = f.placeholder;
       inp.addEventListener('input', (e) => {
+        clearAiFlag(section.id, f.key, wrap, label);
         sectionState[f.key] = e.target.value;
         scheduleAutosave();
         updateSidebarMeta();
@@ -229,6 +279,7 @@ function renderFormGrid(section, panel) {
       ta.value = sectionState[f.key] || '';
       if (f.placeholder) ta.placeholder = f.placeholder;
       ta.addEventListener('input', (e) => {
+        clearAiFlag(section.id, f.key, wrap, label);
         sectionState[f.key] = e.target.value;
         scheduleAutosave();
         updateProgressUI();
@@ -248,6 +299,7 @@ function renderFormGrid(section, panel) {
         sel.appendChild(op);
       });
       sel.addEventListener('change', (e) => {
+        clearAiFlag(section.id, f.key, wrap, label);
         sectionState[f.key] = e.target.value;
         scheduleAutosave();
         updateProgressUI();
@@ -262,6 +314,7 @@ function renderFormGrid(section, panel) {
         chip.className = 'chip' + (sectionState[f.key].includes(o) ? ' selected' : '');
         chip.textContent = o;
         chip.addEventListener('click', () => {
+          clearAiFlag(section.id, f.key, wrap, label);
           const arr = sectionState[f.key];
           const idx = arr.indexOf(o);
           if (idx > -1) arr.splice(idx, 1); else arr.push(o);
@@ -286,6 +339,7 @@ function renderFormGrid(section, panel) {
         span.textContent = o;
         opt.append(radio, span);
         opt.addEventListener('click', () => {
+          clearAiFlag(section.id, f.key, wrap, label);
           sectionState[f.key] = o;
           group.querySelectorAll('.radio-option').forEach((el) => el.classList.remove('selected'));
           group.querySelectorAll('input[type=radio]').forEach((el) => (el.checked = false));
@@ -310,12 +364,28 @@ function renderScopeList(section, panel) {
     escopo[f.key] = escopo[f.key] || [];
     const block = document.createElement('div');
     block.className = 'scope-block';
+    const escopoAiMeta = ((state.aiMeta = state.aiMeta || {}).escopo = state.aiMeta.escopo || {});
+    if (escopoAiMeta[f.key]) block.classList.add('ai-filled');
     const h4 = document.createElement('h4');
     h4.textContent = f.label;
+    if (escopoAiMeta[f.key]) {
+      const badge = document.createElement('span');
+      badge.className = 'ai-badge';
+      badge.textContent = 'IA';
+      h4.appendChild(badge);
+    }
     block.appendChild(h4);
     const itemsWrap = document.createElement('div');
     itemsWrap.className = 'scope-items';
     block.appendChild(itemsWrap);
+
+    function clearScopeAiFlag() {
+      if (escopoAiMeta[f.key]) {
+        delete escopoAiMeta[f.key];
+        block.classList.remove('ai-filled');
+        h4.querySelector('.ai-badge')?.remove();
+      }
+    }
 
     function renderItems() {
       itemsWrap.innerHTML = '';
@@ -335,6 +405,7 @@ function renderScopeList(section, panel) {
         inp.value = val;
         inp.placeholder = 'Descreva...';
         inp.addEventListener('input', (e) => {
+          clearScopeAiFlag();
           arr[idx] = e.target.value;
           scheduleAutosave();
         });
@@ -343,6 +414,7 @@ function renderScopeList(section, panel) {
         rm.className = 'remove-btn';
         rm.innerHTML = '&times;';
         rm.addEventListener('click', () => {
+          clearScopeAiFlag();
           arr.splice(idx, 1);
           renderItems();
           scheduleAutosave();
@@ -401,7 +473,15 @@ function renderFlowBuilder(section, panel) {
     }
     fluxos.items.forEach((flow, fi) => {
       const card = document.createElement('div');
-      card.className = 'flow-card';
+      card.className = 'flow-card' + (flow._aiFilled ? ' ai-filled' : '');
+
+      function clearFlowAiFlag() {
+        if (flow._aiFilled) {
+          flow._aiFilled = false;
+          card.classList.remove('ai-filled');
+          card.querySelector('.ai-badge')?.remove();
+        }
+      }
 
       const header = document.createElement('div');
       header.className = 'flow-card-header';
@@ -410,6 +490,7 @@ function renderFlowBuilder(section, panel) {
       nameInput.placeholder = `Fluxo ${fi + 1}: ex. Dúvida sobre preço`;
       nameInput.value = flow.nome || '';
       nameInput.addEventListener('input', (e) => {
+        clearFlowAiFlag();
         flow.nome = e.target.value;
         scheduleAutosave();
       });
@@ -423,14 +504,21 @@ function renderFlowBuilder(section, panel) {
         scheduleAutosave();
         updateProgressUI();
       });
-      header.append(nameInput, rmFlow);
+      header.append(nameInput);
+      if (flow._aiFilled) {
+        const badge = document.createElement('span');
+        badge.className = 'ai-badge';
+        badge.textContent = 'IA';
+        header.appendChild(badge);
+      }
+      header.append(rmFlow);
       card.appendChild(header);
 
       const body = document.createElement('div');
       body.className = 'flow-card-body';
 
-      body.appendChild(labeledTextarea('O que o cliente pergunta/diz (gatilho)', flow.gatilho, (v) => { flow.gatilho = v; scheduleAutosave(); }));
-      body.appendChild(labeledTextarea('Resposta/ação base do agente', flow.resposta_base, (v) => { flow.resposta_base = v; scheduleAutosave(); }));
+      body.appendChild(labeledTextarea('O que o cliente pergunta/diz (gatilho)', flow.gatilho, (v) => { clearFlowAiFlag(); flow.gatilho = v; scheduleAutosave(); }));
+      body.appendChild(labeledTextarea('Resposta/ação base do agente', flow.resposta_base, (v) => { clearFlowAiFlag(); flow.resposta_base = v; scheduleAutosave(); }));
 
       const branchWrap = document.createElement('div');
       const branchLabel = document.createElement('label');
@@ -538,6 +626,13 @@ function closeDocPanel() {
 }
 
 function generateDoc() {
+  const missing = SECTIONS.filter((s) => !isSectionFilled(s)).map((s) => s.title);
+  if (missing.length) {
+    const ok = confirm(
+      `As seguintes seções ainda não foram preenchidas:\n\n${missing.join('\n')}\n\nGerar o documento mesmo assim?`
+    );
+    if (!ok) return;
+  }
   const md = buildMarkdown(state);
   state.documento_markdown = md;
   document.getElementById('doc-body').textContent = md;
@@ -579,6 +674,7 @@ function handleImportFile(e) {
 function mergeExtracted(extracted) {
   let filled = 0;
   const r = state.respostas;
+  const aiMeta = (state.aiMeta = state.aiMeta || {});
 
   SECTIONS.forEach((section) => {
     const incoming = extracted[section.id];
@@ -588,13 +684,16 @@ function mergeExtracted(extracted) {
       const current = (r.fluxos = r.fluxos || { items: [] });
       current.items = current.items || [];
       if (current.items.length === 0 && Array.isArray(incoming.items) && incoming.items.length) {
-        current.items = incoming.items.filter((f) => f.nome || f.gatilho || f.resposta_base);
+        current.items = incoming.items
+          .filter((f) => f.nome || f.gatilho || f.resposta_base)
+          .map((f) => ({ ...f, _aiFilled: true }));
         filled += current.items.length;
       }
       return;
     }
 
     const current = (r[section.id] = r[section.id] || {});
+    const sectionMeta = (aiMeta[section.id] = aiMeta[section.id] || {});
     section.fields.forEach((f) => {
       const incomingVal = incoming[f.key];
       if (incomingVal === undefined) return;
@@ -602,12 +701,14 @@ function mergeExtracted(extracted) {
         const clean = incomingVal.filter((v) => v && v.toString().trim());
         if ((!current[f.key] || current[f.key].length === 0) && clean.length) {
           current[f.key] = clean;
+          sectionMeta[f.key] = true;
           filled += 1;
         }
       } else {
         const clean = (incomingVal || '').toString().trim();
         if (!current[f.key] && clean) {
           current[f.key] = clean;
+          sectionMeta[f.key] = true;
           filled += 1;
         }
       }
@@ -630,7 +731,7 @@ async function runImport() {
   }
 
   btn.disabled = true;
-  btn.textContent = 'Importando...';
+  btn.innerHTML = '<span class="spinner"></span> Importando...';
   try {
     const { data, error } = await supabase.functions.invoke('extract-doc-requisitos', {
       body: { texto },
@@ -656,8 +757,48 @@ async function runImport() {
 }
 
 /* ---------------- drafts modal ---------------- */
+let draftsCache = [];
+
+function renderDraftsList(rows) {
+  const list = document.getElementById('drafts-list');
+  if (!rows.length) {
+    list.innerHTML = '<div style="padding:20px;color:var(--text-muted);font-size:13px;">Nenhum atendimento encontrado.</div>';
+    return;
+  }
+  list.innerHTML = '';
+  rows.forEach((row) => {
+    const item = document.createElement('div');
+    item.className = 'draft-row';
+    const info = document.createElement('div');
+    info.className = 'draft-info';
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = row.cliente_nome || '(sem nome)';
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = [row.cliente_empresa, new Date(row.updated_at).toLocaleString('pt-BR')].filter(Boolean).join(' · ');
+    info.append(name, meta);
+    const dupBtn = document.createElement('button');
+    dupBtn.type = 'button';
+    dupBtn.className = 'btn btn-ghost btn-sm btn-duplicate';
+    dupBtn.textContent = 'Duplicar';
+    dupBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      duplicateDraft(row.id);
+    });
+    const badge = document.createElement('span');
+    badge.className = 'status-badge ' + row.status;
+    badge.textContent = row.status === 'concluido' ? 'Concluído' : 'Rascunho';
+    item.append(info, dupBtn, badge);
+    item.addEventListener('click', () => loadDraft(row.id));
+    list.appendChild(item);
+  });
+}
+
 async function openDrafts() {
   document.getElementById('drafts-modal').classList.remove('hidden');
+  const searchInput = document.getElementById('drafts-search');
+  searchInput.value = '';
   const list = document.getElementById('drafts-list');
   list.innerHTML = '<div style="padding:20px;color:var(--text-muted);font-size:13px;">Carregando...</div>';
   const { data, error } = await supabase
@@ -670,33 +811,50 @@ async function openDrafts() {
     console.error(error);
     return;
   }
-  if (!data.length) {
+  draftsCache = data || [];
+  if (!draftsCache.length) {
     list.innerHTML = '<div style="padding:20px;color:var(--text-muted);font-size:13px;">Nenhum atendimento salvo ainda.</div>';
     return;
   }
-  list.innerHTML = '';
-  data.forEach((row) => {
-    const item = document.createElement('div');
-    item.className = 'draft-row';
-    const info = document.createElement('div');
-    info.className = 'draft-info';
-    const name = document.createElement('div');
-    name.className = 'name';
-    name.textContent = row.cliente_nome || '(sem nome)';
-    const meta = document.createElement('div');
-    meta.className = 'meta';
-    meta.textContent = [row.cliente_empresa, new Date(row.updated_at).toLocaleString('pt-BR')].filter(Boolean).join(' · ');
-    info.append(name, meta);
-    const badge = document.createElement('span');
-    badge.className = 'status-badge ' + row.status;
-    badge.textContent = row.status === 'concluido' ? 'Concluído' : 'Rascunho';
-    item.append(info, badge);
-    item.addEventListener('click', () => loadDraft(row.id));
-    list.appendChild(item);
-  });
+  renderDraftsList(draftsCache);
 }
+
+document.getElementById('drafts-search').addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  if (!q) { renderDraftsList(draftsCache); return; }
+  const filtered = draftsCache.filter((row) =>
+    (row.cliente_nome || '').toLowerCase().includes(q) ||
+    (row.cliente_empresa || '').toLowerCase().includes(q)
+  );
+  renderDraftsList(filtered);
+});
+
 function closeDrafts() {
   document.getElementById('drafts-modal').classList.add('hidden');
+}
+
+async function duplicateDraft(id) {
+  const { data, error } = await supabase.from(TABLE_NAME).select('respostas').eq('id', id).single();
+  if (error) {
+    toast('Erro ao duplicar atendimento', 'error');
+    console.error(error);
+    return;
+  }
+  state = {
+    id: null,
+    status: 'rascunho',
+    respostas: JSON.parse(JSON.stringify(data.respostas || {})),
+    documento_markdown: null,
+    aiMeta: {},
+  };
+  persistLocal();
+  closeDrafts();
+  currentSectionId = SECTIONS[0].id;
+  switchSection(currentSectionId);
+  updateSidebarMeta();
+  updateProgressUI();
+  scheduleAutosave();
+  toast('Atendimento duplicado — edite os dados do novo cliente', 'success');
 }
 
 async function loadDraft(id) {
@@ -711,6 +869,7 @@ async function loadDraft(id) {
     status: data.status,
     respostas: data.respostas || {},
     documento_markdown: data.documento_markdown,
+    aiMeta: {},
   };
   persistLocal();
   closeDrafts();
@@ -738,6 +897,7 @@ function onLogin(user) {
     const saved = localStorage.getItem(LOCAL_KEY);
     if (saved) state = JSON.parse(saved);
   } catch (_) { /* corrupted local backup, ignore and start fresh */ }
+  state.aiMeta = state.aiMeta || {};
 
   buildNav();
   currentSectionId = SECTIONS[0].id;
@@ -821,6 +981,22 @@ document.getElementById('btn-download-doc').addEventListener('click', () => {
   a.download = `doc-requisitos-${clientSlug || 'agente'}.md`;
   a.click();
   URL.revokeObjectURL(url);
+});
+
+document.getElementById('btn-print-doc').addEventListener('click', () => {
+  const md = state.documento_markdown || '';
+  const escaped = md.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const w = window.open('', '_blank');
+  if (!w) { toast('Permita pop-ups para imprimir o documento', 'error'); return; }
+  w.document.write(`<!DOCTYPE html><html><head><title>Documento de Requisitos</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 40px; max-width: 760px; margin: 0 auto; line-height: 1.6; color: #17171f; }
+  pre { white-space: pre-wrap; word-wrap: break-word; font-family: inherit; font-size: 13px; }
+</style>
+</head><body><pre>${escaped}</pre></body></html>`);
+  w.document.close();
+  w.focus();
+  w.print();
 });
 
 document.getElementById('btn-finish-doc').addEventListener('click', async () => {

@@ -160,6 +160,17 @@ textarea, input, select { font-family: inherit; font-size: inherit; }
   transition: transform .05s, box-shadow .15s, background .15s;
 }
 .btn:active { transform: translateY(1px); }
+.btn .spinner {
+  width: 11px;
+  height: 11px;
+  margin-right: 2px;
+  border: 2px solid rgba(255,255,255,.35);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  display: inline-block;
+  animation: btn-spin .6s linear infinite;
+}
+@keyframes btn-spin { to { transform: rotate(360deg); } }
 
 .btn-primary {
   background: var(--accent);
@@ -273,13 +284,25 @@ textarea, input, select { font-family: inherit; font-size: inherit; }
   box-shadow: inset 3px 0 0 var(--accent);
 }
 .nav-item .nav-dot {
-  width: 7px;
-  height: 7px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: rgba(255,255,255,.18);
+  background: rgba(255,255,255,.1);
+  border: 1.5px solid rgba(255,255,255,.2);
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  line-height: 1;
+  color: transparent;
 }
-.nav-item.filled .nav-dot { background: var(--accent); }
+.nav-item.filled .nav-dot {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.nav-item.filled .nav-dot::before { content: '✓'; }
 .nav-item .nav-index {
   font-size: 11px;
   color: var(--sidebar-text-muted);
@@ -362,6 +385,31 @@ textarea, input, select { font-family: inherit; font-size: inherit; }
   font-size: 12px;
   color: var(--text-faint);
   margin-top: 4px;
+}
+
+/* ---------------- Campos pré-preenchidos por IA ---------------- */
+.ai-badge {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  padding: 1px 6px;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+.field.ai-filled input,
+.field.ai-filled textarea,
+.field.ai-filled select {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.scope-block.ai-filled,
+.flow-card.ai-filled {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .chip-group { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -600,17 +648,33 @@ textarea, input, select { font-family: inherit; font-size: inherit; }
 }
 .modal-card-header h3 { margin: 0; font-size: 15.5px; }
 .modal-card-body { overflow-y: auto; padding: 10px 14px; }
+.drafts-search {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  outline: none;
+  font-size: 13px;
+  margin: 2px 4px 10px;
+  box-sizing: border-box;
+}
+.drafts-search:focus { border-color: var(--accent); background: var(--surface); }
 .draft-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 12px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 .draft-row:hover { background: var(--surface-2); }
+.draft-row .draft-info { flex: 1; min-width: 0; }
 .draft-row .draft-info .name { font-weight: 600; font-size: 13.5px; }
 .draft-row .draft-info .meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.draft-row .btn-duplicate { flex-shrink: 0; }
 .status-badge {
   font-size: 11px;
   padding: 3px 8px;

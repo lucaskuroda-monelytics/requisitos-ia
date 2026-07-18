@@ -98,6 +98,7 @@
   <div class="doc-panel-footer">
     <button class="btn btn-ghost" id="btn-copy-doc">Copiar Markdown</button>
     <button class="btn btn-ghost" id="btn-download-doc">Baixar .md</button>
+    <button class="btn btn-ghost" id="btn-print-doc">Imprimir / PDF</button>
     <button class="btn btn-primary" id="btn-finish-doc">Marcar como concluído &amp; salvar</button>
   </div>
 </div>
@@ -109,7 +110,10 @@
       <h3>Atendimentos salvos</h3>
       <button class="btn btn-ghost btn-sm" id="btn-close-drafts">Fechar</button>
     </div>
-    <div class="modal-card-body" id="drafts-list"></div>
+    <div class="modal-card-body">
+      <input type="text" id="drafts-search" class="drafts-search" placeholder="Buscar por nome ou empresa..." />
+      <div id="drafts-list"></div>
+    </div>
   </div>
 </div>
 
