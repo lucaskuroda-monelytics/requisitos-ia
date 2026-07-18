@@ -749,7 +749,16 @@ async function runImport() {
     toast(`${filled} campos pré-preenchidos — revise antes da reunião`, 'success');
   } catch (err) {
     console.error(err);
-    errEl.textContent = 'Não deu pra importar. Confira se a chave da OpenAI está configurada e tente de novo.';
+    let detail = '';
+    if (err?.context?.json) {
+      try {
+        const body = await err.context.json();
+        detail = body?.error || body?.detail || '';
+      } catch (_) { /* corpo do erro não era JSON, segue com mensagem genérica */ }
+    }
+    errEl.textContent = detail
+      ? `Não deu pra importar: ${detail}`
+      : 'Não deu pra importar. Confira se a chave da OpenAI está configurada e tente de novo.';
   } finally {
     btn.disabled = false;
     btn.textContent = 'Importar e pré-preencher';
