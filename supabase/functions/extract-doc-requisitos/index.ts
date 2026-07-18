@@ -5,7 +5,8 @@
 //
 // Segredo necessário (definido em Project Settings → Edge Functions →
 // Secrets no Supabase, nunca no código): OPENAI_API_KEY.
-// Opcional: OPENAI_MODEL (padrão "gpt-4o").
+// Opcional: OPENAI_MODEL (padrão "gpt-4o-mini" — limite de tokens/min bem
+// mais folgado que o "gpt-4o" em contas com tier de uso baixo).
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
@@ -209,10 +210,15 @@ Deno.serve(async (req: Request) => {
         status: 500, headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       });
     }
-    const model = Deno.env.get("OPENAI_MODEL") || "gpt-4o";
+    const model = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
 
-    // ~1.2M chars ~= bem acima do limite de contexto do modelo; corta com folga.
-    const textoTruncado = texto.length > 400000 ? texto.slice(0, 400000) : texto;
+    // Contas com tier de uso baixo têm limite de tokens/minuto apertado
+    // (ex.: 30.000 TPM pro gpt-4o). Reuniões longas (~1-2h de transcrição)
+    // facilmente passam disso, então cortamos com folga — o prompt do
+    // sistema já prioriza resumo/notas sobre a transcrição bruta, e como o
+    // export do Gemini normalmente traz o resumo primeiro, manter o início
+    // do texto preserva a parte mais valiosa.
+    const textoTruncado = texto.length > 120000 ? texto.slice(0, 120000) : texto;
 
     const openaiResp = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
