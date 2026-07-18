@@ -545,6 +545,96 @@ function generateDoc() {
   scheduleAutosave();
 }
 
+/* ---------------- import (pré-preenchimento via IA) ---------------- */
+function openImportModal() {
+  document.getElementById('import-error').textContent = '';
+  document.getElementById('import-modal').classList.remove('hidden');
+  document.getElementById('import-textarea').focus();
+}
+function closeImportModal() {
+  document.getElementById('import-modal').classList.add('hidden');
+}
+
+// Só preenche campos que ainda estão vazios — nunca sobrescreve o que já foi digitado.
+function mergeExtracted(extracted) {
+  let filled = 0;
+  const r = state.respostas;
+
+  SECTIONS.forEach((section) => {
+    const incoming = extracted[section.id];
+    if (!incoming) return;
+
+    if (section.type === 'flow-builder') {
+      const current = (r.fluxos = r.fluxos || { items: [] });
+      current.items = current.items || [];
+      if (current.items.length === 0 && Array.isArray(incoming.items) && incoming.items.length) {
+        current.items = incoming.items.filter((f) => f.nome || f.gatilho || f.resposta_base);
+        filled += current.items.length;
+      }
+      return;
+    }
+
+    const current = (r[section.id] = r[section.id] || {});
+    section.fields.forEach((f) => {
+      const incomingVal = incoming[f.key];
+      if (incomingVal === undefined) return;
+      if (Array.isArray(incomingVal)) {
+        const clean = incomingVal.filter((v) => v && v.toString().trim());
+        if ((!current[f.key] || current[f.key].length === 0) && clean.length) {
+          current[f.key] = clean;
+          filled += 1;
+        }
+      } else {
+        const clean = (incomingVal || '').toString().trim();
+        if (!current[f.key] && clean) {
+          current[f.key] = clean;
+          filled += 1;
+        }
+      }
+    });
+  });
+
+  return filled;
+}
+
+async function runImport() {
+  const textarea = document.getElementById('import-textarea');
+  const errEl = document.getElementById('import-error');
+  const btn = document.getElementById('btn-run-import');
+  const texto = textarea.value.trim();
+  errEl.textContent = '';
+
+  if (!texto) {
+    errEl.textContent = 'Cole o texto da reunião antes de importar.';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Importando...';
+  try {
+    const { data, error } = await supabase.functions.invoke('extract-doc-requisitos', {
+      body: { texto },
+    });
+    if (error) throw error;
+    if (!data || !data.respostas) throw new Error('Resposta inesperada da função de importação.');
+
+    const filled = mergeExtracted(data.respostas);
+    closeImportModal();
+    textarea.value = '';
+    switchSection(SECTIONS[0].id);
+    updateSidebarMeta();
+    updateProgressUI();
+    scheduleAutosave();
+    toast(`${filled} campos pré-preenchidos — revise antes da reunião`, 'success');
+  } catch (err) {
+    console.error(err);
+    errEl.textContent = 'Não deu pra importar. Confira se a chave da OpenAI está configurada e tente de novo.';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Importar e pré-preencher';
+  }
+}
+
 /* ---------------- drafts modal ---------------- */
 async function openDrafts() {
   document.getElementById('drafts-modal').classList.remove('hidden');
@@ -676,6 +766,10 @@ document.getElementById('btn-new').addEventListener('click', () => {
 });
 
 document.getElementById('btn-drafts').addEventListener('click', () => { openDrafts(); closeMobileNav(); });
+document.getElementById('btn-import').addEventListener('click', openImportModal);
+document.getElementById('btn-close-import').addEventListener('click', closeImportModal);
+document.getElementById('btn-cancel-import').addEventListener('click', closeImportModal);
+document.getElementById('btn-run-import').addEventListener('click', runImport);
 document.getElementById('btn-mobile-nav').addEventListener('click', openMobileNav);
 document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileNav);
 document.getElementById('btn-close-drafts').addEventListener('click', closeDrafts);

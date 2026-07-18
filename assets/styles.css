@@ -620,6 +620,44 @@ textarea, input, select { font-family: inherit; font-size: inherit; }
 .status-badge.rascunho { background: var(--warning); color: #fff; opacity: .85; }
 .status-badge.concluido { background: var(--success-soft); color: var(--success); }
 
+.modal-card-footer {
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#import-modal .modal-card { width: min(640px, 92vw); }
+.import-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 4px 10px 12px;
+  line-height: 1.5;
+}
+#import-textarea {
+  width: 100%;
+  min-height: 280px;
+  max-height: 50vh;
+  margin: 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+  box-sizing: border-box;
+}
+#import-textarea:focus { border-color: var(--accent); background: var(--surface); }
+.import-error {
+  color: var(--danger);
+  font-size: 12.5px;
+  margin: 8px 10px 0;
+  min-height: 1em;
+}
+
 .mobile-nav-toggle { display: none; }
 #sidebar-backdrop {
   display: none;

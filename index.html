@@ -76,6 +76,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button class="btn btn-ghost" id="btn-import">Importar reunião</button>
         <button class="btn btn-ghost" id="btn-save-now">Salvar</button>
         <button class="btn btn-primary" id="btn-generate">Gerar Documento</button>
       </div>
@@ -109,6 +110,25 @@
       <button class="btn btn-ghost btn-sm" id="btn-close-drafts">Fechar</button>
     </div>
     <div class="modal-card-body" id="drafts-list"></div>
+  </div>
+</div>
+
+<!-- ===================== IMPORT MODAL ===================== -->
+<div class="modal-backdrop hidden" id="import-modal">
+  <div class="modal-card">
+    <div class="modal-card-header">
+      <h3>Importar reunião</h3>
+      <button class="btn btn-ghost btn-sm" id="btn-close-import">Fechar</button>
+    </div>
+    <div class="modal-card-body" id="import-body">
+      <p class="import-hint">Cole abaixo o texto exportado do Gemini (Resumo + Próximas Etapas + Detalhes, e a transcrição bruta se tiver). A IA vai tentar pré-preencher as seções — revise tudo antes da reunião de briefing.</p>
+      <textarea id="import-textarea" placeholder="Cole aqui o conteúdo da reunião..."></textarea>
+      <div class="import-error" id="import-error"></div>
+    </div>
+    <div class="modal-card-footer">
+      <button class="btn btn-ghost btn-sm" id="btn-cancel-import">Cancelar</button>
+      <button class="btn btn-primary btn-sm" id="btn-run-import">Importar e pré-preencher</button>
+    </div>
   </div>
 </div>
 
