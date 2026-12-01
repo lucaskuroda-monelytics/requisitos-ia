@@ -95,3 +95,14 @@ vale revisar quando puder.
   `monelytics-design` neste ambiente (ela depende de um login interativo do Claude Design que não
   está disponível aqui). Está tudo em variáveis CSS no topo de `assets/styles.css` — é trocar os
   valores (`--accent`, `--sidebar-bg`, fontes, etc.) para aplicar a identidade oficial depois.
+
+## V2 (`/v2/`)
+
+Mesmo login, mesma tabela e mesmas 13 seções da V1; muda o jeito de usar.
+
+- **Ao vivo:** roteiro com as 13 seções em chips (status de cada uma, perguntas e o que já se sabe) + campo único de notas. Enter salva; `#escopo`, `#fluxos`, `#comercial`… marca a seção; sem marcação a IA decide. "Próxima lacuna" pula para a seção mais vazia.
+- **Várias reuniões por atendimento:** seletor "Reunião N" no topo. Cada reunião guarda suas notas e, opcionalmente, uma transcrição.
+- **Revisar:** "Organizar com IA" (função `organizar-doc-requisitos`) lê notas e transcrições ainda não processadas junto com o documento atual. Campos vazios são preenchidos direto (marcados "IA · revisar"); mudanças em campos já preenchidos viram sugestões para aceitar/descartar. Filtros: Tudo, Lacunas, Revisar IA.
+- **Documento:** mesmo Markdown da V1 + pauta da próxima reunião (perguntas da IA + lacunas).
+
+Dados extras da V2 ficam em `respostas._v2`; a V1 ignora e preserva essa chave, então as duas versões abrem os mesmos atendimentos.
