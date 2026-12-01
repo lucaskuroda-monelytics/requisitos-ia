@@ -108,3 +108,11 @@ Mesmo login, mesma tabela e mesmas 13 seções da V1; muda o jeito de usar.
 - **Documento:** mesmo Markdown da V1 + pauta da próxima reunião (perguntas da IA + lacunas).
 
 Dados extras da V2 ficam em `respostas._v2`; a V1 ignora e preserva essa chave, então as duas versões abrem os mesmos atendimentos.
+
+### Gestão e importação (v2.1)
+
+- **Tela inicial:** guia rápido de uso, contadores (em andamento, concluídos, arquivados) e lista de atendimentos recolhida por padrão.
+- **Ações de cada atendimento** (menu ⋯ na lista e no cabeçalho): editar dados do cliente, duplicar, marcar como concluído/reabrir, arquivar/desarquivar e excluir (pede confirmação). Arquivar usa a coluna `tags` (`arquivado`), sem mudar o banco. Salvar é automático; Ctrl/⌘+S força o salvamento.
+- **Importar documento:** botão "⇪ Importar" no cabeçalho, ⇪ na barra de notas e na aba Revisar. Aceita Word (.docx), PDF, .txt e .md (arrastar e soltar). Leitura no navegador com `assets/vendor/mammoth.browser.min.js` e `assets/vendor/pdf.min.mjs`.
+- **Seletor de seção:** ao digitar `#` na barra de notas, abre a lista das 13 seções (filtra enquanto digita, ↑↓ e Enter).
+- Excluir uma nota mostra "Desfazer"; o PDF do documento sai com cabeçalho Monelytics.

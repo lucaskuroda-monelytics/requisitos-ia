@@ -75,16 +75,17 @@ function h(tag, attrs = {}, ...children) {
 }
 
 let toastTimer;
-function toast(msg, kind = '') {
+function toast(msg, kind = '', action = null) {
   const el = $('#toast');
-  el.textContent = msg;
+  el.replaceChildren(...[h('span', {}, msg), action ? h('button', { class: 'toast-act', onclick: () => { el.className = ''; action[1](); } }, action[0]) : null].filter(Boolean));
   el.className = 'show ' + kind;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.className = ''), 3200);
+  toastTimer = setTimeout(() => (el.className = ''), action ? 6000 : 3200);
 }
 
 function modal(title, body, actions) {
-  const close = () => wrap.remove();
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
   const wrap = h('div', { class: 'modal-wrap', onclick: (e) => { if (e.target === wrap) close(); } },
     h('div', { class: 'modal', role: 'dialog', 'aria-label': title },
       h('div', { class: 'modal-head' }, h('h3', {}, title), h('button', { class: 'icon-btn', 'aria-label': 'Fechar', onclick: close }, '✕')),
@@ -93,7 +94,6 @@ function modal(title, body, actions) {
   document.body.append(wrap);
   const first = wrap.querySelector('input,textarea,select');
   if (first) setTimeout(() => first.focus(), 30);
-  const onKey = (e) => { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', onKey); } };
   document.addEventListener('keydown', onKey);
   return close;
 }
@@ -186,6 +186,7 @@ function buildRow() {
     resumo_projeto: c.contexto_negocio || null,
     canais: p.canais || [],
     respostas: r,
+    tags: doc.tags || [],
     documento_markdown: doc.documento_markdown || null,
   };
 }
@@ -263,50 +264,220 @@ function renderLogin() {
 }
 
 /* ============================== home ============================== */
+const ARCH = 'arquivado';
+const isArchived = (r) => (r.tags || []).includes(ARCH);
+let homeFilter = 'ativos';
+let homeOpen = false;
+
 async function renderHome() {
   doc = null;
   history.replaceState(null, '', location.pathname);
   const list = h('div', { class: 'cards' }, h('div', { class: 'muted pad' }, 'Carregando atendimentos…'));
   const search = h('input', { class: 'search', type: 'search', placeholder: 'Buscar cliente ou empresa' });
+  const segWrap = h('div', { class: 'seg' });
+  const stats = h('div', { class: 'stats' });
+  const countLbl = h('span', { class: 'acc-count' });
+  const acc = h('details', { class: 'acc', open: homeOpen || undefined },
+    h('summary', {}, h('span', { class: 'acc-title' }, 'Atendimentos'), countLbl, h('span', { class: 'spacer' }), h('span', { class: 'acc-chev', 'aria-hidden': 'true' }, '⌄')),
+    h('div', { class: 'acc-body' }, h('div', { class: 'acc-tools' }, search, segWrap), list));
+  acc.addEventListener('toggle', () => { homeOpen = acc.open; if (acc.open) setTimeout(() => search.focus(), 0); });
+
+  const step = (n, t, d) => h('li', { class: 'step' }, h('span', { class: 'step-n' }, n), h('div', {}, h('strong', {}, t), h('p', {}, d)));
   $('#app').replaceChildren(h('div', { class: 'home' },
     h('header', { class: 'home-head' },
       h('div', { class: 'brand' }, h('span', { class: 'mark' }, 'M'), h('span', {}, 'Doc de Requisitos')),
       h('div', { class: 'row gap' },
         h('span', { class: 'muted small hide-sm' }, user.email),
         h('button', { class: 'btn ghost sm', onclick: () => sb.auth.signOut() }, 'Sair'))),
-    h('div', { class: 'home-hero' },
-      h('div', {}, h('h1', {}, 'Atendimentos'), h('p', { class: 'muted' }, 'Abra um cliente para continuar ou comece um novo.')),
-      h('button', { class: 'btn primary', onclick: openNewDoc }, '+ Novo atendimento')),
-    search, list));
+    h('section', { class: 'intro' },
+      h('div', { class: 'intro-text' },
+        h('span', { class: 'eyebrow' }, 'Levantamento de requisitos para agentes de IA'),
+        h('h1', {}, 'Da primeira conversa ao documento pronto, sem perder nada.'),
+        h('p', {}, 'Anote durante a reunião na ordem em que o cliente fala. A IA organiza tudo nas 13 seções do documento, e cada nova reunião ou transcrição enriquece o que já existe.'),
+        h('div', { class: 'row gap wrap' },
+          h('button', { class: 'btn primary', onclick: () => openNewDoc('live') }, '+ Novo atendimento'),
+          h('button', { class: 'btn ghost light', onclick: () => openNewDoc('transcript') }, '⇪ Começar com um documento'))),
+      h('ol', { class: 'steps' },
+        step('1', 'Ao vivo', 'Durante a call, digite as notas e dê Enter. Comece com # para escolher a seção, ou deixe a IA decidir.'),
+        step('2', 'Organizar com IA', 'Depois da call, a IA distribui notas e transcrições nas seções. Mudanças no que já existia viram sugestões para você aprovar.'),
+        step('3', 'Documento', 'Revise as lacunas, exporte em PDF ou Markdown e leve a pauta pronta para a próxima reunião.'))),
+    stats, acc));
 
   const { data, error } = await sb.from(TABLE_NAME)
-    .select('id,cliente_nome,cliente_empresa,status,updated_at,respostas')
-    .order('updated_at', { ascending: false }).limit(60);
+    .select('id,cliente_nome,cliente_empresa,status,updated_at,respostas,tags')
+    .order('updated_at', { ascending: false }).limit(200);
   if (error) { list.replaceChildren(h('div', { class: 'form-error pad' }, 'Erro ao carregar atendimentos.')); return; }
   const rows = data || [];
+  const groups = {
+    ativos: rows.filter((r) => !isArchived(r) && r.status !== 'concluido'),
+    concluidos: rows.filter((r) => !isArchived(r) && r.status === 'concluido'),
+    arquivados: rows.filter(isArchived),
+  };
+  stats.replaceChildren(
+    ...[['ativos', 'Em andamento'], ['concluidos', 'Concluídos'], ['arquivados', 'Arquivados']].map(([k, l]) => h('button', {
+      class: 'stat', onclick: () => { homeFilter = k; homeOpen = true; acc.open = true; drawSeg(); draw(search.value); },
+    }, h('strong', {}, groups[k].length), h('span', {}, l))));
+  countLbl.textContent = `${rows.length - groups.arquivados.length} ativos e concluídos`;
+
+  const drawSeg = () => segWrap.replaceChildren(...[['ativos', 'Em andamento'], ['concluidos', 'Concluídos'], ['arquivados', 'Arquivados'], ['todos', 'Todos']].map(([k, l]) =>
+    h('button', { class: homeFilter === k ? 'on' : '', onclick: () => { homeFilter = k; drawSeg(); draw(search.value); } }, l)));
+
   const draw = (q) => {
     const nq = norm(q);
-    const filtered = rows.filter((r) => !nq || norm(r.cliente_nome).includes(nq) || norm(r.cliente_empresa).includes(nq));
-    if (!filtered.length) { list.replaceChildren(h('div', { class: 'muted pad' }, rows.length ? 'Nenhum atendimento encontrado.' : 'Nenhum atendimento ainda. Comece pelo botão acima.')); return; }
-    list.replaceChildren(...filtered.map((r) => {
-      const tmp = doc; doc = { respostas: r.respostas || {} };
-      const cov = coverage(); const nMeet = (r.respostas?._v2?.reunioes || []).length;
-      doc = tmp;
-      return h('button', { class: 'card doc-card', onclick: () => openDoc(r.id) },
-        h('div', { class: 'doc-main' },
-          h('div', { class: 'doc-title' }, r.cliente_empresa || r.cliente_nome || '(sem nome)'),
-          h('div', { class: 'muted small' }, [r.cliente_empresa ? r.cliente_nome : null, nMeet ? `${nMeet} reunião${nMeet > 1 ? 'ões' : ''}` : null, 'atualizado ' + new Date(r.updated_at).toLocaleDateString('pt-BR')].filter(Boolean).join(' · '))),
-        h('div', { class: 'doc-side' },
-          h('div', { class: 'mini-bar' }, h('span', { style: `width:${cov}%` })),
-          h('span', { class: 'small muted' }, cov + '%'),
-          h('span', { class: 'badge ' + (r.status === 'concluido' ? 'ok' : '') }, r.status === 'concluido' ? 'Concluído' : 'Em andamento')));
-    }));
+    const base = homeFilter === 'todos' ? rows : groups[homeFilter];
+    const filtered = base.filter((r) => !nq || norm(r.cliente_nome).includes(nq) || norm(r.cliente_empresa).includes(nq));
+    if (!filtered.length) { list.replaceChildren(h('div', { class: 'muted pad' }, rows.length ? 'Nenhum atendimento aqui.' : 'Nenhum atendimento ainda. Comece pelo botão acima.')); return; }
+    list.replaceChildren(...filtered.map((r) => homeCard(r, () => renderHome())));
   };
+  drawSeg();
   search.addEventListener('input', () => draw(search.value));
   draw('');
 }
 
-function openNewDoc() {
+function rowCoverage(r) {
+  const tmp = doc; doc = { respostas: r.respostas || {} };
+  const cov = coverage(); doc = tmp;
+  return cov;
+}
+
+function homeCard(r, refresh) {
+  const cov = rowCoverage(r);
+  const v2 = r.respostas?._v2 || {};
+  const nMeet = (v2.reunioes || []).length;
+  const pend = (v2.pendentes || []).length;
+  const arch = isArchived(r);
+  const status = arch ? ['Arquivado', 'arch'] : r.status === 'concluido' ? ['Concluído', 'ok'] : ['Em andamento', ''];
+  const more = h('button', { class: 'icon-btn more', 'aria-label': 'Ações', title: 'Ações' }, '⋯');
+  more.addEventListener('click', (e) => { e.stopPropagation(); docActions(more, r, refresh, true); });
+  return h('div', { class: 'card doc-card', role: 'button', tabindex: '0', onclick: () => openDoc(r.id), onkeydown: (e) => { if (e.key === 'Enter') openDoc(r.id); } },
+    h('div', { class: 'doc-main' },
+      h('div', { class: 'doc-title' }, r.cliente_empresa || r.cliente_nome || '(sem nome)'),
+      h('div', { class: 'muted small' }, [r.cliente_empresa ? r.cliente_nome : null, nMeet ? `${nMeet} reuni${nMeet > 1 ? 'ões' : 'ão'}` : null, 'atualizado ' + new Date(r.updated_at).toLocaleDateString('pt-BR')].filter(Boolean).join(' · '))),
+    h('div', { class: 'doc-side' },
+      pend ? h('span', { class: 'badge warn', title: 'Sugestões da IA para revisar' }, `${pend} sugest${pend > 1 ? 'ões' : 'ão'}`) : null,
+      h('div', { class: 'mini-bar' }, h('span', { style: `width:${cov}%` })),
+      h('span', { class: 'small muted cov-n' }, cov + '%'),
+      h('span', { class: 'badge ' + status[1] }, status[0]),
+      more));
+}
+
+// Menu de ações de um atendimento (home e cabeçalho).
+// r: linha com id, status, tags, cliente_*; inDoc=false quando chamado dentro do atendimento aberto.
+function docActions(anchor, r, refresh, fromHome) {
+  const arch = isArchived(r);
+  const done = r.status === 'concluido';
+  const items = [
+    fromHome ? ['Abrir', () => openDoc(r.id)] : ['Salvar agora', async () => { await save(); toast('Salvo', 'success'); }],
+    ['Editar dados do cliente', () => editClient(r, refresh)],
+    !fromHome ? ['Importar documento ou transcrição', () => openTranscript()] : null,
+    ['Duplicar', () => duplicateDoc(r.id)],
+    [done ? 'Reabrir (em andamento)' : 'Marcar como concluído', () => updateRow(r, { status: done ? 'rascunho' : 'concluido' }, refresh, done ? 'Reaberto' : 'Marcado como concluído')],
+    [arch ? 'Desarquivar' : 'Arquivar', () => updateRow(r, { tags: arch ? (r.tags || []).filter((t) => t !== ARCH) : [...(r.tags || []), ARCH] }, refresh, arch ? 'Desarquivado' : 'Arquivado. Fica na aba Arquivados da tela inicial.')],
+    ['Excluir…', () => confirmDelete(r), 'danger'],
+  ].filter(Boolean);
+  popMenu(anchor, items);
+}
+
+function popMenu(anchor, items) {
+  document.querySelector('.menu')?.remove();
+  const close = () => { menu.remove(); document.removeEventListener('mousedown', outside); };
+  const outside = (e) => { if (!menu.contains(e.target) && e.target !== anchor) close(); };
+  const menu = h('div', { class: 'menu', role: 'menu' }, items.map(([label, fn, cls]) =>
+    h('button', { class: 'menu-item ' + (cls || ''), role: 'menuitem', onclick: (e) => { e.stopPropagation(); close(); fn(); } }, label)));
+  document.body.append(menu);
+  const rc = anchor.getBoundingClientRect();
+  const mh = menu.offsetHeight;
+  menu.style.top = (rc.bottom + 6 + mh > innerHeight ? Math.max(8, rc.top - mh - 6) : rc.bottom + 6) + 'px';
+  menu.style.left = Math.max(8, Math.min(rc.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8)) + 'px';
+  setTimeout(() => document.addEventListener('mousedown', outside), 0);
+}
+
+async function updateRow(r, patch, refresh, msg) {
+  if (doc && doc.id === r.id) {
+    if (patch.status) doc.status = patch.status;
+    if (patch.tags) doc.tags = patch.tags;
+    await save();
+  } else {
+    const { error } = await sb.from(TABLE_NAME).update(patch).eq('id', r.id);
+    if (error) { toast('Não consegui salvar a alteração.', 'error'); return; }
+  }
+  Object.assign(r, patch);
+  toast(msg, 'success');
+  refresh();
+}
+
+function editClient(r, refresh) {
+  const c = (doc && doc.id === r.id ? doc.respostas.cliente : r.respostas?.cliente) || {};
+  const f = (key, label, ph) => { const i = h('input', { value: c[key] || '', placeholder: ph || '' }); i.dataset.key = key; return h('label', { class: 'lbl' }, label, i); };
+  const body = h('div', { class: 'stack' },
+    f('cliente_empresa', 'Empresa'), f('cliente_nome', 'Contato'), f('cliente_email', 'E-mail'), f('cliente_whatsapp', 'WhatsApp'),
+    f('cliente_segmento', 'Segmento'), f('responsavel_reuniao', 'Responsável pela reunião'));
+  modal('Dados do cliente', body, (close) => [
+    h('button', { class: 'btn ghost', onclick: close }, 'Cancelar'),
+    h('button', {
+      class: 'btn primary', onclick: async () => {
+        const vals = {};
+        body.querySelectorAll('input').forEach((i) => { vals[i.dataset.key] = i.value.trim(); });
+        if (!vals.cliente_empresa && !vals.cliente_nome) { toast('Informe a empresa ou o contato.', 'error'); return; }
+        if (doc && doc.id === r.id) {
+          doc.respostas.cliente = { ...(doc.respostas.cliente || {}), ...vals };
+          close(); await save(); renderDoc(); toast('Dados atualizados', 'success'); return;
+        }
+        const { data, error } = await sb.from(TABLE_NAME).select('respostas').eq('id', r.id).single();
+        if (error) { toast('Não consegui carregar o atendimento.', 'error'); return; }
+        const resp = data.respostas || {};
+        resp.cliente = { ...(resp.cliente || {}), ...vals };
+        const { error: e2 } = await sb.from(TABLE_NAME).update({
+          respostas: resp, cliente_nome: vals.cliente_nome || null, cliente_empresa: vals.cliente_empresa || null,
+          cliente_email: vals.cliente_email || null, cliente_whatsapp: vals.cliente_whatsapp || null,
+          cliente_segmento: vals.cliente_segmento || null, responsavel_reuniao: vals.responsavel_reuniao || null,
+        }).eq('id', r.id);
+        if (e2) { toast('Não consegui salvar.', 'error'); return; }
+        close(); toast('Dados atualizados', 'success'); refresh();
+      },
+    }, 'Salvar'),
+  ]);
+}
+
+async function duplicateDoc(id) {
+  if (doc && doc.id === id) await save();
+  const { data, error } = await sb.from(TABLE_NAME).select('respostas').eq('id', id).single();
+  if (error) { toast('Não consegui duplicar.', 'error'); return; }
+  const resp = data.respostas || {};
+  const c = resp.cliente || {};
+  resp.cliente = { ...c, cliente_empresa: `${c.cliente_empresa || c.cliente_nome || 'Atendimento'} (cópia)`, data_reuniao: today() };
+  doc = { id: null, status: 'rascunho', tags: [], documento_markdown: null, respostas: resp };
+  const v = V();
+  v.pendentes = [];
+  v.reunioes = v.reunioes.length ? v.reunioes : [];
+  await save();
+  toast('Cópia criada', 'success');
+  openDoc(doc.id);
+}
+
+function confirmDelete(r) {
+  const name = r.cliente_empresa || r.cliente_nome || 'este atendimento';
+  const inp = h('input', { placeholder: 'excluir' });
+  modal('Excluir atendimento', h('div', { class: 'stack' },
+    h('p', {}, 'Isso apaga ', h('b', {}, name), ' com todas as reuniões, notas e o documento. Não dá para desfazer.'),
+    h('p', { class: 'muted small' }, 'Se quiser só tirar da lista, use Arquivar.'),
+    h('label', { class: 'lbl' }, 'Digite "excluir" para confirmar', inp)),
+  (close) => [
+    h('button', { class: 'btn ghost', onclick: close }, 'Cancelar'),
+    h('button', {
+      class: 'btn danger', onclick: async () => {
+        if (norm(inp.value) !== 'excluir') { inp.focus(); toast('Digite "excluir" para confirmar.', 'error'); return; }
+        const { error } = await sb.from(TABLE_NAME).delete().eq('id', r.id);
+        if (error) { toast('Não consegui excluir.', 'error'); return; }
+        try { localStorage.removeItem('docreq_v2_backup_' + r.id); } catch (_) { /* opcional */ }
+        close(); toast('Atendimento excluído', 'success');
+        renderHome();
+      },
+    }, 'Excluir definitivamente'),
+  ]);
+}
+
+function openNewDoc(startMode = 'live') {
   const empresa = h('input', { placeholder: 'Ex.: LaMart Distribuidora' });
   const contato = h('input', { placeholder: 'Quem está na call' });
   let resp;
@@ -317,30 +488,31 @@ function openNewDoc() {
     if (!empresa.value.trim() && !contato.value.trim()) { err.textContent = 'Informe a empresa ou o contato.'; return; }
     try { localStorage.setItem('docreq_v2_responsavel', responsavel.value.trim()); } catch (_) { /* opcional */ }
     doc = {
-      id: null, status: 'rascunho', documento_markdown: null,
+      id: null, status: 'rascunho', tags: [], documento_markdown: null,
       respostas: { cliente: { cliente_empresa: empresa.value.trim(), cliente_nome: contato.value.trim(), responsavel_reuniao: responsavel.value.trim(), data_reuniao: today() } },
     };
     meetingId = newMeeting().id;
     close();
     await save();
-    tab = 'live';
+    tab = mode === 'transcript' ? 'review' : 'live';
     renderDoc();
     if (mode === 'transcript') openTranscript();
   };
+  const primary = startMode === 'transcript' ? 'transcript' : 'live';
   modal('Novo atendimento', h('div', { class: 'stack' },
     h('label', { class: 'lbl' }, 'Empresa', empresa),
     h('label', { class: 'lbl' }, 'Contato', contato),
     h('label', { class: 'lbl' }, 'Responsável pela reunião', responsavel), err),
   (close) => [
-    h('button', { class: 'btn ghost', onclick: () => start('transcript', close) }, 'Começar com transcrição'),
-    h('button', { class: 'btn primary', onclick: () => start('live', close) }, 'Começar reunião ao vivo'),
+    h('button', { class: 'btn ' + (primary === 'transcript' ? 'primary' : 'ghost'), onclick: () => start('transcript', close) }, 'Começar com um documento'),
+    h('button', { class: 'btn ' + (primary === 'live' ? 'primary' : 'ghost'), onclick: () => start('live', close) }, 'Começar reunião ao vivo'),
   ]);
 }
 
 async function openDoc(id) {
-  const { data, error } = await sb.from(TABLE_NAME).select('id,status,respostas,documento_markdown').eq('id', id).single();
+  const { data, error } = await sb.from(TABLE_NAME).select('id,status,tags,respostas,documento_markdown').eq('id', id).single();
   if (error || !data) { toast('Não consegui abrir esse atendimento.', 'error'); renderHome(); return; }
-  doc = { id: data.id, status: data.status, respostas: data.respostas || {}, documento_markdown: data.documento_markdown };
+  doc = { id: data.id, status: data.status, tags: data.tags || [], respostas: data.respostas || {}, documento_markdown: data.documento_markdown };
   const v = V();
   if (!v.reunioes.length) {
     // atendimento criado na V1: vira a "Reunião 1" com a data registrada
@@ -364,7 +536,9 @@ function renderDoc() {
       h('div', { class: 'top-title' },
         h('div', { class: 'name' }, title),
         h('div', { class: 'sub' }, meetingPicker(), h('span', { id: 'save', class: 'save' }))),
-      h('div', { class: 'cov-pill', title: 'Campos preenchidos no documento' }, h('span', { id: 'cov-num' }, coverage() + '%'))),
+      h('div', { class: 'cov-pill', title: 'Campos preenchidos no documento' }, h('span', { id: 'cov-num' }, coverage() + '%')),
+      h('button', { class: 'top-btn', title: 'Importar documento ou transcrição', onclick: () => openTranscript() }, h('span', { 'aria-hidden': 'true' }, '⇪'), h('span', { class: 'hide-sm' }, 'Importar')),
+      h('button', { class: 'icon-btn', id: 'doc-more', 'aria-label': 'Mais ações', title: 'Mais ações', onclick: (e) => docActions(e.currentTarget, docRowRef(), () => renderDoc(), false) }, '⋯')),
     h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(([id, label]) => h('button', {
       role: 'tab', class: 'tab' + (tab === id ? ' on' : ''), 'aria-selected': tab === id ? 'true' : 'false',
       onclick: () => { tab = id; renderDoc(); },
@@ -376,6 +550,11 @@ function renderDoc() {
   else renderDocument(main);
   setSave(saveState === 'idle' && doc.id ? 'saved' : saveState);
   refreshStatus();
+}
+
+function docRowRef() {
+  const c = doc.respostas.cliente || {};
+  return { id: doc.id, status: doc.status, tags: doc.tags || [], cliente_nome: c.cliente_nome, cliente_empresa: c.cliente_empresa, respostas: doc.respostas };
 }
 
 function meetingPicker() {
@@ -491,12 +670,13 @@ function drawFeed(feed = $('#feed')) {
   if (!m.notas.length && !m.transcricao) {
     feed.replaceChildren(h('div', { class: 'empty' },
       h('strong', {}, 'Anote do jeito que o cliente falar.'),
-      h('span', {}, 'Enter salva. Comece com # para escolher a seção (ex.: #escopo) ou deixe sem marcação.')));
+      h('span', {}, 'Enter salva. Digite # para escolher a seção ou deixe sem marcação.'),
+      h('span', {}, 'Tem uma transcrição ou briefing? Use ⇪ Importar.')));
     return;
   }
   const items = m.notas.map((n) => noteCard(n));
   if (m.transcricao) items.unshift(h('div', { class: 'note trans' },
-    h('div', { class: 'note-meta' }, h('span', { class: 'tag neutral' }, 'Transcrição'), h('span', { class: 'muted small' }, `${m.transcricao.length.toLocaleString('pt-BR')} caracteres${m.transcricaoP ? ' · organizada' : ''}`)),
+    h('div', { class: 'note-meta' }, h('span', { class: 'tag neutral' }, 'Documento importado'), h('span', { class: 'muted small' }, `${m.transcricao.length.toLocaleString('pt-BR')} caracteres${m.transcricaoP ? ' · organizada' : ''}`)),
     h('div', { class: 'note-text clamp' }, m.transcricao.slice(0, 400))));
   feed.replaceChildren(...items);
   feed.scrollTop = feed.scrollHeight;
@@ -521,7 +701,13 @@ function noteCard(n) {
     h('div', { class: 'note-meta' }, tagBtn, h('span', { class: 'muted small' }, fmtTime(n.ts)), n.p ? h('span', { class: 'muted small' }, '· organizada') : null,
       h('span', { class: 'spacer' }),
       h('button', { class: 'link sm', onclick: edit }, 'Editar'),
-      h('button', { class: 'link sm danger', onclick: () => { const m = meeting(); m.notas = m.notas.filter((x) => x !== n); changed(); drawFeed(); refreshChipCounts(); } }, 'Excluir')),
+      h('button', {
+        class: 'link sm danger', onclick: () => {
+          const m = meeting(); const idx = m.notas.indexOf(n);
+          m.notas.splice(idx, 1); changed(); drawFeed(); refreshChipCounts();
+          toast('Nota excluída', '', ['Desfazer', () => { m.notas.splice(idx, 0, n); changed(); drawFeed(); refreshChipCounts(); }]);
+        },
+      }, 'Excluir')),
     text);
 }
 
@@ -567,26 +753,50 @@ function guessTag(text) {
 }
 
 function renderCapture() {
-  const input = h('textarea', { id: 'capture-input', rows: 1, placeholder: 'Anote o que o cliente disse…  (Enter salva · # escolhe seção)', 'aria-label': 'Nova nota' });
+  const input = h('textarea', { id: 'capture-input', rows: 1, placeholder: 'Anote o que o cliente disse…  (Enter salva · # escolhe a seção)', 'aria-label': 'Nova nota', autocomplete: 'off' });
   const tagBtn = h('button', { class: 'tag cap-tag', title: 'Seção desta nota' });
   const hint = h('div', { class: 'cap-hint' });
+  const pop = h('div', { class: 'tag-pop', role: 'listbox', 'aria-label': 'Seções' });
   let suggestion = null;
+  let popItems = [];
+  let popIdx = 0;
 
   const paintTag = () => {
     tagBtn.textContent = currentTag ? SHORT[currentTag] : 'Sem seção';
     tagBtn.className = 'tag cap-tag' + (currentTag ? '' : ' neutral');
   };
+  // Lista de seções que aparece assim que a nota começa com "#"
+  const hashQuery = () => { const m = input.value.match(/^#(\S*)$/); return m ? m[1] : null; };
+  const paintPop = () => {
+    const q = hashQuery();
+    if (q === null) { pop.classList.remove('show'); popItems = []; return; }
+    const nq = norm(q);
+    popItems = SECTIONS.filter((s) => !nq || norm(SHORT[s.id]).includes(nq) || norm(s.title).includes(nq) || norm(s.id).includes(nq));
+    if (popIdx >= popItems.length) popIdx = 0;
+    pop.replaceChildren(
+      h('div', { class: 'tag-pop-head' }, 'Em qual seção entra esta nota?', h('span', { class: 'muted' }, '↑↓ e Enter · Esc fecha')),
+      ...(popItems.length ? popItems.map((s, i) => h('button', {
+        class: 'tag-pop-item' + (i === popIdx ? ' on' : ''), role: 'option', 'aria-selected': i === popIdx ? 'true' : 'false',
+        onmousedown: (e) => { e.preventDefault(); pickTag(s.id); },
+      }, h('span', { class: 'dot', 'data-status': secStatus(s) }), h('b', {}, SHORT[s.id]), h('span', { class: 'muted' }, s.title))) : [h('div', { class: 'muted small pad-s' }, 'Nenhuma seção com esse nome.')]),
+      h('button', { class: 'tag-pop-item none', onmousedown: (e) => { e.preventDefault(); pickTag(null); } }, h('span', { class: 'dot' }), h('b', {}, 'Sem seção'), h('span', { class: 'muted' }, 'a IA decide onde encaixar')));
+    pop.classList.add('show');
+    pop.querySelector('.tag-pop-item.on')?.scrollIntoView({ block: 'nearest' });
+  };
+  const pickTag = (id) => {
+    currentTag = id;
+    input.value = '';
+    paintTag(); paintPop(); paintHint(); autosize();
+    input.focus();
+  };
   const paintHint = () => {
     const raw = input.value;
-    const hm = raw.match(/^#(\S*)/);
     suggestion = null;
-    if (hm) {
-      const t = matchTag(hm[1]);
-      hint.replaceChildren(t ? h('span', {}, 'Seção: ', h('b', {}, SHORT[t])) : h('span', { class: 'muted' }, 'Digite o início da seção: escopo, fluxos, integrações, comercial…'));
-    } else if (!currentTag && raw.trim().length > 6) {
+    if (raw.startsWith('#')) hint.replaceChildren(h('span', { class: 'muted' }, 'Escolha a seção na lista ou continue digitando para filtrar'));
+    else if (!currentTag && raw.trim().length > 6) {
       suggestion = guessTag(raw);
-      hint.replaceChildren(suggestion ? h('span', {}, 'Parece ', h('b', {}, SHORT[suggestion]), ' · Tab para marcar') : '');
-    } else hint.replaceChildren(h('span', { class: 'muted' }, currentTag ? 'Esc limpa a seção · Enter salva' : 'Enter salva · Shift+Enter quebra linha'));
+      hint.replaceChildren(suggestion ? h('span', {}, 'Parece ', h('b', {}, SHORT[suggestion]), ' · Tab para marcar') : h('span', { class: 'muted' }, 'Enter salva · # escolhe a seção'));
+    } else hint.replaceChildren(h('span', { class: 'muted' }, currentTag ? `Notas indo para ${SHORT[currentTag]} · Esc limpa a seção · Enter salva` : 'Enter salva · Shift+Enter quebra linha · # escolhe a seção'));
   };
   const autosize = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; };
 
@@ -596,16 +806,26 @@ function renderCapture() {
     let tag = currentTag;
     const hm = txt.match(/^#(\S+)\s*/);
     if (hm) { const t = matchTag(hm[1]); if (t) { tag = t; txt = txt.slice(hm[0].length).trim(); } }
-    if (!txt) { currentTag = tag; input.value = ''; paintTag(); paintHint(); return; }
+    if (!txt) { currentTag = tag; input.value = ''; paintTag(); paintHint(); paintPop(); return; }
     meeting().notas.push({ id: uid(), ts: Date.now(), texto: txt, tag: tag || null, p: false });
     input.value = '';
-    autosize(); paintHint();
+    autosize(); paintHint(); paintPop();
     changed(); drawFeed(); refreshChipCounts();
     requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
   };
 
-  input.addEventListener('input', () => { autosize(); paintHint(); });
+  input.addEventListener('input', () => { autosize(); paintHint(); paintPop(); });
+  input.addEventListener('blur', () => setTimeout(() => pop.classList.remove('show'), 120));
+  input.addEventListener('focus', paintPop);
   input.addEventListener('keydown', (e) => {
+    const popOpen = pop.classList.contains('show') && popItems.length;
+    if (popOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      popIdx = (popIdx + (e.key === 'ArrowDown' ? 1 : -1) + popItems.length) % popItems.length;
+      paintPop(); return;
+    }
+    if (popOpen && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); pickTag(popItems[popIdx].id); return; }
+    if (pop.classList.contains('show') && e.key === 'Escape') { e.preventDefault(); input.value = ''; paintPop(); paintHint(); return; }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
     else if (e.key === 'Tab' && suggestion) { e.preventDefault(); currentTag = suggestion; paintTag(); paintHint(); }
     else if (e.key === 'Escape' && currentTag) { currentTag = null; paintTag(); paintHint(); }
@@ -613,8 +833,13 @@ function renderCapture() {
   tagBtn.addEventListener('click', () => tagMenu(tagBtn, currentTag, (t) => { currentTag = t; paintTag(); paintHint(); input.focus(); }));
   paintTag(); paintHint();
   return h('footer', { class: 'capture' },
-    h('div', { class: 'cap-row' }, tagBtn, input, h('button', { class: 'btn primary send', 'aria-label': 'Salvar nota', onclick: submit }, '↵')),
-    hint);
+    h('div', { class: 'cap-wrap' },
+      pop,
+      h('div', { class: 'cap-row' },
+        tagBtn, input,
+        h('button', { class: 'icon-btn attach', 'aria-label': 'Importar documento ou transcrição', title: 'Importar documento ou transcrição (.docx, .pdf, .txt, .md)', onclick: () => openTranscript() }, '⇪'),
+        h('button', { class: 'btn primary send', 'aria-label': 'Salvar nota', onclick: submit }, '↵')),
+      hint));
 }
 
 /* ============================== REVISAR ============================== */
@@ -629,7 +854,7 @@ function renderReview(main) {
         ? `${[pn.notes ? `${pn.notes} nota${pn.notes > 1 ? 's' : ''} nova${pn.notes > 1 ? 's' : ''}` : null, pn.trans ? `${pn.trans} transcrição${pn.trans > 1 ? 'ões' : ''}` : null].filter(Boolean).join(' e ')} para distribuir nas seções. Campos vazios são preenchidos direto; mudanças no que já existe viram sugestões para você aprovar.`
         : 'Nada novo para organizar. Adicione notas ao vivo ou uma transcrição.')),
     h('div', { class: 'ai-actions' },
-      h('button', { class: 'btn ghost sm', onclick: openTranscript }, '+ Transcrição'),
+      h('button', { class: 'btn ghost sm', onclick: () => openTranscript() }, '⇪ Importar documento'),
       h('button', { class: 'btn primary', id: 'btn-ai', disabled: !hasNew, onclick: () => organize(false) }, 'Organizar'),
       (!hasNew && v.reunioes.some((m) => m.notas.length || m.transcricao)) ? h('button', { class: 'link sm', onclick: () => organize(true) }, 'Reprocessar tudo') : null));
 
@@ -809,38 +1034,83 @@ function flowEditor() {
   return wrap;
 }
 
-/* ---------- transcrição ---------- */
+/* ---------- importar documento / transcrição ---------- */
+// Lê .txt/.md direto; .docx com mammoth e .pdf com pdf.js (carregados só quando necessário).
+function loadScript(src) {
+  return new Promise((res, rej) => { const sc = h('script', { src }); sc.onload = res; sc.onerror = rej; document.head.append(sc); });
+}
+async function fileToText(file) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.docx')) {
+    if (!window.mammoth) await loadScript(new URL('./vendor/mammoth.browser.min.js', import.meta.url).href);
+    const { value } = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    return value;
+  }
+  if (name.endsWith('.pdf')) {
+    const pdfjs = await import('./vendor/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    const pages = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const tc = await (await pdf.getPage(i)).getTextContent();
+      pages.push(tc.items.map((it) => it.str + (it.hasEOL ? '\n' : ' ')).join(''));
+    }
+    return pages.join('\n\n');
+  }
+  if (name.endsWith('.doc')) throw new Error('Arquivos .doc antigos não são suportados. Salve como .docx ou PDF.');
+  return file.text();
+}
+
 function openTranscript() {
   const v = V();
-  const ta = h('textarea', { rows: 10, placeholder: 'Cole aqui o resumo/transcrição do Gemini, Meet, tl;dv…' });
-  const file = h('input', { type: 'file', accept: '.txt,.md,text/plain,text/markdown' });
-  file.addEventListener('change', () => {
-    const fl = file.files[0]; if (!fl) return;
-    const rd = new FileReader();
-    rd.onload = () => { ta.value = rd.result; };
-    rd.readAsText(fl);
-  });
+  const ta = h('textarea', { rows: 9, placeholder: 'Cole aqui a transcrição, o resumo do Gemini/Meet, um briefing ou o e-mail do cliente…' });
+  const status = h('div', { class: 'drop-status muted small' });
+  const file = h('input', { type: 'file', accept: '.txt,.md,.docx,.pdf,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document', hidden: true });
+  const readFile = async (fl) => {
+    if (!fl) return;
+    status.textContent = `Lendo ${fl.name}…`;
+    try {
+      const txt = (await fileToText(fl)).trim();
+      if (!txt) throw new Error('Não encontrei texto nesse arquivo. Se for um PDF escaneado, cole o texto manualmente.');
+      ta.value = ta.value.trim() ? `${ta.value.trim()}\n\n--- ${fl.name} ---\n${txt}` : txt;
+      status.textContent = `✓ ${fl.name}: ${txt.length.toLocaleString('pt-BR')} caracteres carregados`;
+    } catch (e) {
+      console.error(e);
+      status.textContent = e.message || 'Não consegui ler esse arquivo.';
+    }
+  };
+  file.addEventListener('change', () => readFile(file.files[0]));
+  const drop = h('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => file.click(), onkeydown: (e) => { if (e.key === 'Enter') file.click(); } },
+    h('div', { class: 'drop-icon' }, '⇪'),
+    h('div', {}, h('strong', {}, 'Arraste um arquivo ou clique para escolher'), h('div', { class: 'muted small' }, 'Word (.docx), PDF, .txt ou .md')),
+    file);
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => readFile(e.dataTransfer.files[0]));
   const target = h('select', {},
-    v.reunioes.map((m) => h('option', { value: m.id, selected: m.id === meetingId }, `Reunião ${m.n} · ${fmtDate(m.data)}${m.transcricao ? ' (substitui a atual)' : ''}`)),
+    v.reunioes.map((m) => h('option', { value: m.id, selected: m.id === meetingId }, `Reunião ${m.n} · ${fmtDate(m.data)}${m.transcricao ? ' (já tem documento: o novo será somado)' : ''}`)),
     h('option', { value: '__new' }, '+ Nova reunião'));
   const err = h('div', { class: 'form-error' });
-  modal('Adicionar transcrição', h('div', { class: 'stack' },
-    h('label', { class: 'lbl' }, 'De qual reunião?', target),
-    ta, h('label', { class: 'file' }, file, h('span', {}, 'ou envie um arquivo .txt / .md')), err),
+  modal('Importar documento ou transcrição', h('div', { class: 'stack' },
+    h('p', { class: 'muted small' }, 'A IA lê o material junto com o que já está no documento: preenche o que estiver vazio e sugere mudanças no que já existe.'),
+    drop, status,
+    h('label', { class: 'lbl' }, 'Ou cole o texto', ta),
+    h('label', { class: 'lbl' }, 'Este material é de qual reunião?', target), err),
   (close) => [
     h('button', { class: 'btn ghost', onclick: close }, 'Cancelar'),
     h('button', {
       class: 'btn primary', onclick: async () => {
         const txt = ta.value.trim();
-        if (!txt) { err.textContent = 'Cole o texto ou envie um arquivo.'; return; }
+        if (!txt) { err.textContent = 'Envie um arquivo ou cole o texto.'; return; }
         const m = target.value === '__new' ? newMeeting() : v.reunioes.find((x) => x.id === target.value);
-        m.transcricao = txt; m.transcricaoP = false;
+        m.transcricao = m.transcricao ? `${m.transcricao}\n\n${txt}` : txt;
+        m.transcricaoP = false;
         meetingId = m.id;
         close(); changed();
         tab = 'review'; renderDoc();
         organize(false);
       },
-    }, 'Salvar e organizar com IA'),
+    }, 'Importar e organizar com IA'),
   ]);
 }
 
@@ -1054,12 +1324,16 @@ function renderDocument(main) {
           }, 'Baixar .md'),
           h('button', { class: 'btn ghost sm', onclick: () => window.print() }, 'PDF'),
           h('button', { class: 'btn sm ' + (done ? 'ghost' : 'primary'), onclick: () => { doc.status = done ? 'rascunho' : 'concluido'; changed(); renderDoc(); } }, done ? 'Reabrir' : 'Marcar concluído'))),
+      h('div', { class: 'print-head' },
+        h('div', { class: 'brand' }, h('span', { class: 'mark' }, 'M'), h('span', {}, 'Monelytics')),
+        h('div', { class: 'muted small' }, `Documento de requisitos · ${new Date().toLocaleDateString('pt-BR')}`)),
       h('article', { class: 'md', html: mdToHtml(md) })));
   if (mdChanged) { doc.documento_markdown = md; changed(); }
 }
 
 /* ============================== boot ============================== */
 document.addEventListener('keydown', (e) => {
+  if (doc && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save().then(() => toast('Salvo', 'success')); return; }
   if (!doc || tab !== 'live') return;
   if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) { e.preventDefault(); $('#capture-input')?.focus(); }
 });
