@@ -96,7 +96,9 @@ vale revisar quando puder.
   está disponível aqui). Está tudo em variáveis CSS no topo de `assets/styles.css` — é trocar os
   valores (`--accent`, `--sidebar-bg`, fontes, etc.) para aplicar a identidade oficial depois.
 
-## V2 (`/v2/`)
+## V2 (versão oficial, na raiz do site)
+
+A V2 está no link principal. A V1 continua disponível em `/v1/` e `/v2/` redireciona para a raiz.
 
 Mesmo login, mesma tabela e mesmas 13 seções da V1; muda o jeito de usar.
 

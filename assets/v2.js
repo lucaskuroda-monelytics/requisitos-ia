@@ -6,8 +6,8 @@
 //   Documento → markdown final + pauta da próxima reunião
 // Dados extras da V2 ficam em respostas._v2 (a V1 ignora e preserva essa chave).
 
-import { SUPABASE_URL, SUPABASE_ANON_KEY, TABLE_NAME } from '../assets/config.js';
-import { SECTIONS, buildMarkdown } from '../assets/schema.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, TABLE_NAME } from './config.js';
+import { SECTIONS, buildMarkdown } from './schema.js';
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const AI_FUNCTION = 'organizar-doc-requisitos';
